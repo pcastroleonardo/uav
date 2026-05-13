@@ -29,8 +29,8 @@ void app_main(void) {
             ESP_LOGI(
                 TAG,
                 "Roll:%.2f Pitch:%.2f",
-                data.roll_filtered_deg,
-                data.pitch_filtered_deg
+                data.roll,
+                data.pitch
             );
         } else {
             ESP_LOGE(TAG, "Erro ao ler sensor: %s", esp_err_to_name(ret));

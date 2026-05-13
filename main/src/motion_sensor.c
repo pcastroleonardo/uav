@@ -20,7 +20,7 @@
 #define ACCEL_SENSITIVITY_2G      16384.0f
 #define GYRO_SENSITIVITY_250DPS   131.0f
 
-#define COMPLEMENTARY_FILTER_ALPHA 0.98f
+#define COMPLEMENTARY_FILTER_ALPHA 0.95f
 #define CALIBRATION_SAMPLES        10000
 
 #define RAD_TO_DEG 57.2957795131f
@@ -38,8 +38,6 @@ static float gyro_x_offset = 0.0f;
 static float gyro_y_offset = 0.0f;
 static float gyro_z_offset = 0.0f;
 
-static float roll_filtered_deg = 0.0f;
-static float pitch_filtered_deg = 0.0f;
 static int64_t last_filter_time_us = 0;
 
 static esp_err_t motion_sensor_write_register(uint8_t reg_addr, uint8_t data) {
@@ -179,7 +177,7 @@ static void motion_sensor_convert_data(
     data->gyro_y_dps = gyro_y_corrected / GYRO_SENSITIVITY_250DPS;
     data->gyro_z_dps = gyro_z_corrected / GYRO_SENSITIVITY_250DPS;
 
-    data->roll_deg = atan2f(
+    data->pitch_acc = atan2f(
         data->accel_x_g,
         sqrtf(
             data->accel_y_g * data->accel_y_g +
@@ -187,7 +185,7 @@ static void motion_sensor_convert_data(
         )
     ) * RAD_TO_DEG;
 
-    data->pitch_deg = atan2f(
+    data->roll_acc = atan2f(
         data->accel_y_g,
         sqrtf(
             data->accel_x_g * data->accel_x_g +
@@ -202,11 +200,8 @@ static void complementary_filter_update(motion_sensor_data_t *data) {
     if (last_filter_time_us == 0) {
         last_filter_time_us = now_us;
 
-        roll_filtered_deg = data->roll_deg;
-        pitch_filtered_deg = data->pitch_deg;
-
-        data->roll_filtered_deg = roll_filtered_deg;
-        data->pitch_filtered_deg = pitch_filtered_deg;
+        data->roll = data->roll_acc;
+        data->pitch = data->pitch_acc;
 
         return;
     }
@@ -214,19 +209,13 @@ static void complementary_filter_update(motion_sensor_data_t *data) {
     float dt = (now_us - last_filter_time_us) / 1000000.0f;
     last_filter_time_us = now_us;
 
-    float roll_gyro = roll_filtered_deg + (data->gyro_x_dps * dt);
-    float pitch_gyro = pitch_filtered_deg + (data->gyro_y_dps * dt);
+    data->roll =
+        (COMPLEMENTARY_FILTER_ALPHA * (data->roll + data->gyro_x_dps * dt)) +
+        ((1.0f - COMPLEMENTARY_FILTER_ALPHA) * data->roll_acc);
 
-    roll_filtered_deg =
-        (COMPLEMENTARY_FILTER_ALPHA * roll_gyro) +
-        ((1.0f - COMPLEMENTARY_FILTER_ALPHA) * data->roll_deg);
-
-    pitch_filtered_deg =
-        (COMPLEMENTARY_FILTER_ALPHA * pitch_gyro) +
-        ((1.0f - COMPLEMENTARY_FILTER_ALPHA) * data->pitch_deg);
-
-    data->roll_filtered_deg = roll_filtered_deg;
-    data->pitch_filtered_deg = pitch_filtered_deg;
+    data->pitch =
+        (COMPLEMENTARY_FILTER_ALPHA *  (data->pitch + data->gyro_y_dps * dt)) +
+        ((1.0f - COMPLEMENTARY_FILTER_ALPHA) * data->pitch_acc);
 }
 
 esp_err_t motion_sensor_read_data(motion_sensor_data_t *data) {

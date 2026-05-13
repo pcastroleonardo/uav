@@ -27,11 +27,11 @@ typedef struct {
     float gyro_y_dps;
     float gyro_z_dps;
 
-    float roll_deg;
-    float pitch_deg;
+    float roll_acc;
+    float pitch_acc;
 
-    float roll_filtered_deg;
-    float pitch_filtered_deg;
+    float roll;
+    float pitch;
 } motion_sensor_data_t;
 
 esp_err_t motion_sensor_init(void);
